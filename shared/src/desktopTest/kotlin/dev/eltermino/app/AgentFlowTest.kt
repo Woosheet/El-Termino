@@ -195,6 +195,29 @@ class AgentFlowTest {
                     obj(call("delete_file", "host" to "basic", "path" to "$base/sub", "recursive" to true))
                     assertTrue(call("read_file", "host" to "basic", "path" to "relativo").isError)
 
+                    // Through a link, as nginx's sites-enabled: the real file is read and written, and the link stays.
+                    state.sessions.connections.run(
+                        basic,
+                        "mkdir -p $base/disponibili $base/attivi && printf 'v=1\\n' > $base/disponibili/app && ln -s ../disponibili/app $base/attivi/app" +
+                            " && yes a | head -c 300000 > $base/disponibili/grande && ln -s $base/disponibili/grande $base/grande",
+                    )
+                    val viaLink = obj(call("read_file", "host" to "basic", "path" to "$base/attivi/app"))
+                    assertEquals("v=1\n", viaLink.text("text"))
+                    assertEquals(4, viaLink.getValue("size").jsonPrimitive.content.toInt())
+                    assertEquals("$base/attivi/../disponibili/app", viaLink.text("link_to"))
+                    obj(call("write_file", "host" to "basic", "path" to "$base/attivi/app", "content" to "v=2\n"))
+                    assertTrue("../disponibili/app" in asked.last().detail, asked.last().detail)
+                    assertEquals("../disponibili/app", state.sessions.connections.run(basic, "readlink $base/attivi/app"))
+                    assertEquals("v=2", state.sessions.connections.run(basic, "cat $base/disponibili/app"))
+                    val linkStat = obj(call("stat_file", "host" to "basic", "path" to "$base/attivi/app"))
+                    assertEquals("link", linkStat.text("type"))
+                    assertEquals("file", linkStat.getValue("points_to").jsonObject.text("type"))
+                    assertEquals(4, linkStat.getValue("points_to").jsonObject.getValue("size").jsonPrimitive.content.toInt())
+                    // A big file behind a link says it goes on.
+                    val big = obj(call("read_file", "host" to "basic", "path" to "$base/grande"))
+                    assertEquals(300000, big.getValue("size").jsonPrimitive.content.toInt())
+                    assertTrue("continua" in big.text("note"), big.toString().take(300))
+
                     // A transfer from one host to another goes in the app's queue, marked as the AI's.
                     state.sessions.connections.run(basic, "head -c 300000 /dev/urandom > $base/blob.bin")
                     val source = state.sessions.connections.run(basic, "sha256sum $base/blob.bin").substringBefore(' ')

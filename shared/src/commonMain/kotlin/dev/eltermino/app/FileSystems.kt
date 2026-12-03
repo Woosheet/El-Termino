@@ -21,7 +21,7 @@ interface FileSystem {
     suspend fun home(): String
     suspend fun list(path: String): List<RemoteFile>
 
-    /** Null when nothing is at [path]. A symlink is described as itself. */
+    /** Null when nothing is at [path]. A symlink is described as itself; [followLinks] finds its file. */
     suspend fun stat(path: String): RemoteFile?
     suspend fun openRead(path: String, offset: Long = 0): ByteSource
 
@@ -58,6 +58,28 @@ fun parentPath(path: String): String {
 }
 
 fun fileName(path: String): String = path.trimEnd('/').substringAfterLast('/').ifEmpty { path }
+
+/** As many links as Linux follows before giving up with ELOOP. */
+private const val MAX_LINKS = 40
+
+/**
+ * Where [path] ends up once its symbolic links are followed: the file that reading or writing
+ * it touches. A relative target counts from the link's folder, and ".." is left to the
+ * server, which knows whether a folder on the way is itself a link. A link to nothing gives
+ * the path it points to.
+ */
+suspend fun FileSystem.followLinks(path: String): String {
+    var current = path
+    repeat(MAX_LINKS) {
+        val file = stat(current) ?: return current
+        if (file.type != RemoteFile.Type.Symlink) return current
+        val target = file.linkTarget ?: throw IllegalStateException("Non riesco a leggere dove porta il link ${fileName(current)}")
+        current = if (target.startsWith("/") || WINDOWS_ABSOLUTE.matches(target)) target.replace('\\', '/') else childPath(parentPath(current), target)
+    }
+    throw IllegalStateException("${fileName(path)}: troppi link simbolici uno dentro l'altro")
+}
+
+private val WINDOWS_ABSOLUTE = Regex("^[A-Za-z]:[\\\\/].*")
 
 /**
  * SFTP on a host's shared link. The SFTP session is opened on first use and again after

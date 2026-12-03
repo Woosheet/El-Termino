@@ -28,6 +28,7 @@ import dev.eltermino.app.AppServices
 import dev.eltermino.app.evaluate
 import dev.eltermino.app.failureMessage
 import dev.eltermino.app.files
+import dev.eltermino.app.followLinks
 import dev.eltermino.app.formatPermissions
 import dev.eltermino.app.linkKey
 import dev.eltermino.app.prepare
@@ -728,7 +729,11 @@ class AgentGateway internal constructor(
         call.read(host, path)
         return call.work(host, path) {
             withHost(call, host) { fs, _ ->
-                fs.stat(path)?.let(::fileJson) ?: buildJsonObject { put("path", path); put("exists", false) }
+                val file = fs.stat(path) ?: return@withHost buildJsonObject { put("path", path); put("exists", false) }
+                if (file.type != RemoteFile.Type.Symlink) return@withHost fileJson(file)
+                // A link is described as itself, with the file it ends up at.
+                val target = fs.followLinks(path)
+                JsonObject(fileJson(file) + ("points_to" to (fs.stat(target)?.let(::fileJson) ?: buildJsonObject { put("path", target); put("exists", false) })))
             }
         }
     }
@@ -741,7 +746,11 @@ class AgentGateway internal constructor(
         call.read(host, path)
         return call.work(host, path) {
             withHost(call, host) { fs, _ ->
-                val file = fs.stat(path) ?: throw AgentFailure("$path non esiste su ${host.label}")
+                // Through a link, the size and date are those of the file it points to.
+                val target = fs.followLinks(path)
+                val file = fs.stat(target) ?: throw AgentFailure(
+                    if (target == path) "$path non esiste su ${host.label}" else "$path è un link a $target, che non esiste su ${host.label}",
+                )
                 if (file.isDirectory) throw AgentFailure("$path è una cartella: usa list_files")
                 val bytes = readBytes(fs, path, offset, max)
                 if (bytes.take(8192).any { it == 0.toByte() }) throw AgentFailure("$path sembra un file binario")
@@ -750,6 +759,7 @@ class AgentGateway internal constructor(
                 buildJsonObject {
                     put("host", host.label)
                     put("path", path)
+                    if (target != path) put("link_to", target)
                     put("size", file.size)
                     put("modified", fileJson(file)["modified"]!!)
                     put("offset", offset)
@@ -786,7 +796,9 @@ class AgentGateway internal constructor(
         val bytes = content.encodeToByteArray()
         if (bytes.size > READ_MAX) throw AgentFailure("Il contenuto supera 1 MB: per file grandi usa transfer")
         return withHost(call, host) { fs, _ ->
-            val current = fs.stat(path)
+            // Through a link the file it points to changes, and the link stays: RemoteEditor does the same.
+            val target = fs.followLinks(path)
+            val current = fs.stat(target)
             val known = seen.value[host.id to path]
             if (current != null) {
                 if (current.isDirectory) throw AgentFailure("$path è una cartella")
@@ -801,14 +813,15 @@ class AgentGateway internal constructor(
                 before != null -> lineDiff(before, content)
                 else -> "(il file attuale non si può confrontare)"
             }
-            call.write(host, grant, path, if (current == null) "Creare un file" else "Modificare un file", "$path · ${bytes.size} byte", diff.take(DIFF_LIMIT))
+            val what = if (target == path) "$path · ${bytes.size} byte" else "$path · ${bytes.size} byte\nÈ un link: cambia $target, il link resta"
+            call.write(host, grant, path, if (current == null) "Creare un file" else "Modificare un file", what, diff.take(DIFF_LIMIT))
             call.work(host, path) {
                 val editor = RemoteEditor(Endpoint.Remote(host.id), path, fs, READ_MAX.toLong())
                 when (val saved = editor.saveIfUnchanged(bytes, current)) {
                     RemoteEditor.SaveResult.Saved -> Unit
                     is RemoteEditor.SaveResult.ChangedOnServer -> throw AgentFailure("$path è cambiato su ${host.label} mentre aspettavi la conferma: rileggilo con read_file")
                 }
-                fs.stat(path)?.let { after -> seen.update { it + ((host.id to path) to after) } }
+                fs.stat(target)?.let { after -> seen.update { it + ((host.id to path) to after) } }
                 call.bytes = bytes.size.toLong()
                 buildJsonObject {
                     put("host", host.label)
@@ -855,7 +868,12 @@ class AgentGateway internal constructor(
         return withHost(call, host) { fs, _ ->
             val file = fs.stat(path) ?: throw AgentFailure("$path non esiste su ${host.label}")
             if (file.isDirectory && !recursive) throw AgentFailure("$path è una cartella: per eliminarla con il contenuto serve recursive true")
-            call.write(host, grant, path, "Eliminare", if (file.isDirectory) "$path\n\nLa cartella con tutto il contenuto. Non si può annullare." else "$path\n\nNon si può annullare.")
+            val warning = when {
+                file.isDirectory -> "La cartella con tutto il contenuto. Non si può annullare."
+                file.type == RemoteFile.Type.Symlink -> "È un link: si elimina il link, non il file a cui porta."
+                else -> "Non si può annullare."
+            }
+            call.write(host, grant, path, "Eliminare", "$path\n\n$warning")
             call.work(host, path) {
                 fs.delete(path, recursive = file.isDirectory)
                 buildJsonObject { put("host", host.label); put("path", path); put("deleted", true) }

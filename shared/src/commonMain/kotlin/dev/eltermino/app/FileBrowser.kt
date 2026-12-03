@@ -196,16 +196,24 @@ class RemoteEditor internal constructor(
 
     /** The file as it is, for an external editor, which can open anything. */
     internal suspend fun loadBytes(): ByteArray {
-        val file = fs.stat(path) ?: throw IllegalStateException("${fileName(path)} non esiste più")
+        val target = target()
+        val file = fs.stat(target) ?: throw IllegalStateException("${fileName(path)} non esiste più")
         if (file.size > maxBytes) throw IllegalStateException("${fileName(path)} è troppo grande per l'editor (${file.size / 1024} KB)")
-        val bytes = readAll(file.size)
+        val bytes = readAll(target, file.size)
         known = file
         return bytes
     }
 
     /**
+     * Where reading and saving happen: [path] with its symbolic links followed. A save then
+     * replaces the file the link points to, and the link stays a link.
+     */
+    private suspend fun target(): String = fs.followLinks(path)
+
+    /**
      * Writes to a temporary file next to it, then renames it over the original, so a
-     * dropped connection never leaves half a file. Permissions are kept.
+     * dropped connection never leaves half a file. Permissions are kept. Through a link,
+     * it's the file the link points to that changes.
      */
     suspend fun save(text: String, force: Boolean = false): SaveResult = save(text.encodeToByteArray(), force)
 
@@ -219,31 +227,32 @@ class RemoteEditor internal constructor(
     }
 
     internal suspend fun save(bytes: ByteArray, force: Boolean = false): SaveResult {
-        val current = fs.stat(path)
+        val target = target()
+        val current = fs.stat(target)
         val before = known
         if (!force && current != null && before != null &&
             (current.modifiedEpochSeconds != before.modifiedEpochSeconds || current.size != before.size)
         ) {
             return SaveResult.ChangedOnServer(current)
         }
-        val temp = childPath(parentPath(path), ".${fileName(path)}.eltermino-${newId().take(8)}")
+        val temp = childPath(parentPath(target), ".${fileName(target)}.eltermino-${newId().take(8)}")
         try {
             fs.openWrite(temp).apply {
                 write(bytes)
                 close()
             }
             (current ?: before)?.permissions?.takeIf { it != 0 }?.let { fs.chmod(temp, it) }
-            fs.rename(temp, path, overwrite = true)
+            fs.rename(temp, target, overwrite = true)
         } catch (e: Throwable) {
             runCatching { fs.delete(temp, recursive = false) }
             throw e
         }
-        known = fs.stat(path)
+        known = fs.stat(target)
         return SaveResult.Saved
     }
 
-    private suspend fun readAll(size: Long): ByteArray {
-        val source = fs.openRead(path)
+    private suspend fun readAll(target: String, size: Long): ByteArray {
+        val source = fs.openRead(target)
         try {
             var result = ByteArray(size.coerceIn(0, maxBytes).toInt())
             var length = 0

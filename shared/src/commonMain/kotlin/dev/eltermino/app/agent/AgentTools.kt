@@ -150,13 +150,13 @@ object AgentTools {
         ),
         AgentToolSpec(
             "stat_file", "Dettagli di un file",
-            "Tipo, dimensione, permessi e data di un percorso sull'host, o che non esiste.",
+            "Tipo, dimensione, permessi e data di un percorso sull'host, o che non esiste. Un link simbolico è descritto com'è, con in points_to il file a cui porta.",
             schema(string("host", HOST), string("path", "Percorso assoluto.")),
             readOnly = true,
         ),
         AgentToolSpec(
             "read_file", "Leggi un file",
-            "Legge un file di testo sull'host via SFTP. I file binari sono rifiutati. Prima di modificare un file con write_file va letto qui.",
+            "Legge un file di testo sull'host via SFTP. I file binari sono rifiutati. Prima di modificare un file con write_file va letto qui. Un link simbolico si segue: dimensione e data sono del file a cui porta, indicato in link_to.",
             schema(
                 string("host", HOST),
                 string("path", "Percorso assoluto."),
@@ -168,7 +168,7 @@ object AgentTools {
         AgentToolSpec(
             "write_file", "Scrivi un file",
             "Scrive un file di testo sull'host in modo atomico (file temporaneo poi rinominato), tenendo i permessi. Un file che esiste va prima letto con read_file: " +
-                "se nel frattempo è cambiato sul server la scrittura si ferma. Sugli host \"con conferma\" l'utente vede le differenze e approva.",
+                "se nel frattempo è cambiato sul server la scrittura si ferma. Attraverso un link simbolico cambia il file a cui porta e il link resta. Sugli host \"con conferma\" l'utente vede le differenze e approva.",
             schema(string("host", HOST), string("path", "Percorso assoluto."), string("content", "Il contenuto completo del file.")),
             readOnly = false, destructive = true,
         ),

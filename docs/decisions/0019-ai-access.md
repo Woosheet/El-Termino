@@ -22,6 +22,8 @@ Claude Code, Claude Desktop e le altre IA devono poter usare quello che El Termi
 - trasferimenti nella coda dell'app: `transfer`, `list_transfers`, `cancel_transfer`;
 - richieste HTTP: `list_collections`, `send_http`, `run_saved_request`, `run_collection`, `discover_apis`.
 
+I link simbolici si seguono come fa la shell: `read_file` dà dimensione e data del file a cui il link porta, `write_file` cambia quel file e lascia il link, e la conferma dice che è un link e dove porta. `delete_file` toglie il link e non il file. Lo stesso vale per l'editor dell'app, che prima del 3 dicembre 2026 salvava sopra il link un file normale (trovato provando l'accesso con Claude Code).
+
 L'IA tiene il link di un host per 2 minuti dopo l'ultima azione, così una serie di comandi non rifà il login. Restano fuori: le modifiche a host, identità, chiavi, collezioni e impostazioni; il port forwarding, che aprirebbe porte su questo computer; il broadcast; i file di questo computer. Docker e il monitor delle risorse si aggiungono più avanti, in sola lettura.
 
 ## Sicurezza
