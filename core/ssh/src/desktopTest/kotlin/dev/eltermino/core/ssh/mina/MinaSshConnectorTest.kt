@@ -338,6 +338,32 @@ class MinaSshConnectorTest {
     }
 
     @Test
+    fun execLimitedStopsEndlessOutputAndClosesStdin() = runBlocking {
+        val connection = connect(TestServers.basic(TestServers.passwordAuth()))
+        try {
+            // Without input, cat ends at once instead of waiting forever.
+            val cat = withTimeout(10.seconds) { connection.execLimited("cat; echo done", 1024) }
+            assertEquals(0, cat.exitCode)
+            assertEquals("done", cat.stdout.decodeToString().trim())
+            assertFalse(cat.truncated)
+
+            val endless = withTimeout(20.seconds) { connection.execLimited("yes ciao", 64 * 1024) }
+            assertTrue(endless.truncated)
+            assertNull(endless.exitCode)
+            assertEquals(64 * 1024, endless.stdout.size)
+            assertTrue(endless.stdout.decodeToString().startsWith("ciao\nciao\n"))
+
+            val split = connection.execLimited("printf 'abcdef'; printf 'ghijkl' >&2", 8)
+            assertTrue(split.truncated)
+            assertEquals(8, split.stdout.size + split.stderr.size)
+            // The connection is still good after a stopped command.
+            assertEquals("ok", connection.echo())
+        } finally {
+            connection.close()
+        }
+    }
+
+    @Test
     fun sftpOperations() = runBlocking {
         val connection = connect(TestServers.basic(TestServers.passwordAuth()))
         val base = "/home/dev/core-ssh-test-${System.nanoTime()}"

@@ -80,14 +80,16 @@ fun testServices(
     platform: TestPlatform = TestPlatform(),
 ): AppServices {
     val local = File(dir, "local").apply { mkdirs() }
+    val vault = EncryptedFileVault(File(dir, "vault.bin"), MasterKeyProvider { key.copyOf() })
     return AppServices(
         workspace = FileWorkspaceStore(File(dir, "workspace.json")),
-        vault = EncryptedFileVault(File(dir, "vault.bin"), MasterKeyProvider { key.copyOf() }),
+        vault = vault,
         connector = MinaSshConnector(MinaConfig()),
         keyTool = MinaKeyTool(),
         platform = platform,
         localFiles = LocalFileSystem(local),
         recordings = FileRecordingStore(File(dir, "recordings")),
+        agentLog = dev.eltermino.app.agent.FileAgentLog(File(dir, "ai-log.jsonl"), dev.eltermino.app.agent.VaultAgentLogKey(vault)),
     )
 }
 

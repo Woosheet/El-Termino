@@ -86,6 +86,8 @@ class Transfer internal constructor(
     val policy: ConflictPolicy,
     /** [targetDir] is already the file to write, chosen by the system. */
     internal val exactTarget: Boolean = false,
+    /** Queued by an AI, which shows in the transfers bar. */
+    val byAgent: Boolean = false,
 ) {
     internal val mutableState = MutableStateFlow<TransferState>(TransferState.Queued)
     val state: StateFlow<TransferState> = mutableState.asStateFlow()
@@ -175,9 +177,9 @@ class TransferManager(
     }
 
     /** Queues [files], all from [source], to go into [targetDir]. */
-    fun enqueue(source: Endpoint, files: List<RemoteFile>, targetDir: Location, policy: ConflictPolicy): List<Transfer> {
+    fun enqueue(source: Endpoint, files: List<RemoteFile>, targetDir: Location, policy: ConflictPolicy, byAgent: Boolean = false): List<Transfer> {
         val added = files.map { file ->
-            Transfer(newId(), Location(source, file.path), targetDir, file.name, file.isDirectory, policy)
+            Transfer(newId(), Location(source, file.path), targetDir, file.name, file.isDirectory, policy, byAgent = byAgent)
         }
         mutableTransfers.update { it + added }
         wake.trySend(Unit)

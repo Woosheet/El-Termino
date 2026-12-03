@@ -187,6 +187,7 @@ Servono a provare le API che girano sulle macchine senza esporle in rete. Le ric
 | Monitor risorse | Canale exec sulla connessione esistente: legge `/proc/loadavg`, `/proc/meminfo`, `/proc/stat` e `df` ogni pochi secondi, solo con il pannello aperto. Nessun agente da installare. | 8 |
 | Pannello Docker | `docker ps` / `docker stats` con output JSON, log in streaming, start / stop / restart, `docker exec` che apre un nuovo terminale. L'utente SSH deve poter usare docker. | 8 |
 | Registrazione sessioni | Formato asciicast v2 con replay nell'app ed export. File locali, con durata di conservazione configurabile. | 8 |
+| Accesso per le IA | Server MCP nell'app desktop su un socket Unix, con un ponte stdio (`--mcp`) per Claude Code e Claude Desktop. Host e gruppi scelti con un livello (sola lettura, con conferma, senza conferma), conferme nell'app con le differenze, registro firmato, nessun segreto all'IA. | — |
 | Mosh | Nessuna libreria JVM disponibile e niente mosh-client nativo su Windows: va scritto in Kotlin (bootstrap via SSH con `mosh-server`, UDP, AES-128-OCB, protobuf, sincronizzazione dello stato). Servono `mosh-server` sugli host e le porte UDP aperte. È la funzione più costosa e rischiosa. | 9 |
 
 ## Import da Termius
@@ -276,6 +277,13 @@ Password e chiavi private probabilmente non escono dall'export. Dopo l'import un
   - Punti aperti chiusi: redirect e certificati HTTPS accettati a mano; indirizzo di ascolto dei forward ed elenco globale dei forward attivi; "Apri con editor esterno" e trascinamento verso il Finder o Esplora risorse; selettore di sistema su Android; processi più pesanti nel monitor; Docker con rimozione, immagini, volumi, reti e Compose; riproduzione che segue i ridimensionamenti; icona del launcher su Android.
   - Rifiniture dopo la revisione finale: il ripristino distingue un backup di una versione più nuova da una password sbagliata e l'anteprima conta le CA e i certificati che farebbe fidare; l'ultima copia di sicurezza si salva dalle Impostazioni; Pageant si trova elencando le pipe; i file che il sistema eseguirebbe non si aprono con "Apri con editor esterno"; un trascinamento bloccato finisce dopo 5 minuti con un messaggio; le destinazioni scelte da Android ripartono da zero; i certificati CA firmati con SHA-1 non valgono; con il blocco attivo le app recenti non mostrano il contenuto.
   - Da provare a mano: Touch ID e BiometricPrompt su hardware vero; Pageant e named pipe su Windows; la finestra della master password su un Linux senza Secret Service; il selettore di sistema e l'icona su un telefono; "Apri con editor esterno" e il trascinamento verso il Finder, dall'icona della riga. La vista del terminale può ridimensionare una riproduzione se cambia il riquadro.
+
+- Accesso per le IA: fatto il 3 dicembre 2026 ([decisione 0019](decisions/0019-ai-access.md)).
+  - L'app desktop è un server MCP su un socket Unix nella cartella dati; Claude Code e Claude Desktop lanciano El Termino con `--mcp`, che fa da ponte e risponde da solo ad app chiusa.
+  - 24 strumenti: host e gruppi, comandi su uno o più host, terminali, file, trasferimenti, richieste HTTP e collezioni, ricerca delle API.
+  - Interruttore spento di default, host e gruppi scelti con un livello, comandi di sola lettura, conferme nell'app con le differenze e Touch ID, registro con HMAC concatenato, impostazioni nel vault, nessun segreto nelle risposte.
+  - Segni nella barra in basso, sulle schede, sugli host e sui trasferimenti; schermata Attività IA.
+  - Provato da `AgentFlowTest` e `AgentSocketTest` contro i server di test. Da provare a mano: Claude Code e Claude Desktop veri con l'app installata, e il socket su Windows e Linux.
 
 ## Roadmap
 

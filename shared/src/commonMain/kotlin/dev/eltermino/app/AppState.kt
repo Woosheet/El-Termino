@@ -24,6 +24,9 @@ class AppState(val services: AppServices) {
     val updates = UpdateChecker(scope, services)
     val lock = AppLock(services.platform, { services.workspace.workspace.value.ui }, { nowEpochSeconds() * 1000 })
 
+    /** AIs that reach the app through MCP; off until the user turns it on. */
+    val agent = dev.eltermino.app.agent.AgentService(services, sessions, transfers, requests, { lock.locked.value }, scope)
+
     init {
         scope.launch {
             if (lock.biometricsMissing) notifier.post("Blocco non attivo", "Su questo dispositivo la biometria non è disponibile")

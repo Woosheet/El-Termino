@@ -31,6 +31,9 @@ import dev.eltermino.app.AppCommand
 import dev.eltermino.app.AppState
 import dev.eltermino.app.Shortcuts
 import dev.eltermino.app.createAppServices
+import dev.eltermino.app.agent.McpBridge
+import dev.eltermino.app.agent.agentSocketPath
+import dev.eltermino.app.agent.serveOnSocket
 import dev.eltermino.core.ssh.agent.openSystemAgent
 import dev.eltermino.core.vault.EncryptedFileVault
 import dev.eltermino.core.vault.KeychainMasterKeyProvider
@@ -92,7 +95,9 @@ private fun askMasterPassword(firstTime: Boolean): CharArray? {
     }
 }
 
-fun main() {
+fun main(args: Array<String>) {
+    // Started by Claude Code or Claude Desktop as an MCP server: no window, no keychain, only the bridge.
+    if ("--mcp" in args) runMcpBridge(args)
     if (isMac) {
         // The menu bar goes at the top of the screen, as in every Mac app, under the app's name.
         System.setProperty("apple.laf.useScreenMenuBar", "true")
@@ -107,6 +112,7 @@ fun main() {
         sshAgent = ::openSystemAgent,
     )
     val state = AppState(services)
+    state.agent.listenProblem = state.agent.serveOnSocket(agentSocketPath(DesktopPlatform.dataDir()), state.scope)
     if (isMac && java.awt.Desktop.isDesktopSupported()) {
         // "Impostazioni…" with ⌘, in the app menu.
         runCatching { java.awt.Desktop.getDesktop().setPreferencesHandler { state.run(AppCommand.Settings) } }
@@ -146,6 +152,18 @@ fun main() {
 }
 
 private val isMac = "mac" in System.getProperty("os.name").lowercase()
+
+/**
+ * Relays MCP between stdin/stdout and the running app, then exits. Nothing else may reach
+ * stdout, so whatever a library prints goes to stderr.
+ */
+private fun runMcpBridge(args: Array<String>): Nothing {
+    val protocol = java.io.FileOutputStream(java.io.FileDescriptor.out)
+    System.setOut(System.err)
+    val dataDir = args.indexOf("--data-dir").takeIf { it >= 0 && it + 1 < args.size }?.let { File(args[it + 1]) } ?: DesktopPlatform.dataDir()
+    McpBridge(agentSocketPath(dataDir), System.`in`, protocol, System.getProperty("jpackage.app-version")).run()
+    exitProcess(0)
+}
 
 /** The macOS menu bar: the shortcuts' commands where Mac users look for them, with their keys. */
 @Composable

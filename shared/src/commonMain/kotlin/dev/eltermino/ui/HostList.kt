@@ -57,6 +57,8 @@ internal fun HostList(
 ) {
     val workspace by state.services.workspace.workspace.collectAsState()
     val connected by state.sessions.connectedHostIds.collectAsState()
+    val agentRunning by state.agent.activity.running.collectAsState()
+    val agentBusy = remember(agentRunning) { agentRunning.mapNotNull { it.hostId }.toSet() }
     var query by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<Host?>(null) }
     var forwarding by remember { mutableStateOf<String?>(null) }
@@ -79,6 +81,7 @@ internal fun HostList(
                     host = host,
                     subtitle = subtitle(workspace, host),
                     online = host.id in connected,
+                    agentBusy = host.id in agentBusy,
                     activeForwards = host.forwards.count { forwardStates[it.id] is dev.eltermino.app.ForwardState.Active },
                     onConnect = { onConnect(host) },
                     onOpenFiles = { onOpenFiles(host) },
@@ -121,6 +124,8 @@ private fun HostRow(
     subtitle: String,
     online: Boolean,
     activeForwards: Int,
+    /** An AI has something running on the host right now. */
+    agentBusy: Boolean = false,
     onConnect: () -> Unit,
     onOpenFiles: () -> Unit,
     onOpenRequests: () -> Unit,
@@ -140,6 +145,7 @@ private fun HostRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(host.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (host.favorite) Icon(CartaIcons.Star, contentDescription = "Preferito", tint = Carta.colors.textDim, size = 12.dp, modifier = Modifier.padding(start = 4.dp))
+                    if (agentBusy) AgentMark(Modifier.padding(start = 4.dp), description = "L'IA ci sta lavorando")
                     if (activeForwards > 0) Row(Modifier.padding(start = 6.dp)) { Badge("$activeForwards ${if (activeForwards == 1) "porta" else "porte"}") }
                 }
                 Text(subtitle, style = Carta.type.caption, color = Carta.colors.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)

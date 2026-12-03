@@ -17,6 +17,19 @@ interface SshConnection {
     suspend fun exec(command: String): ExecResult
 
     /**
+     * Like [exec], for commands someone else wrote: stdin is empty, so a command that reads it
+     * ends instead of waiting, and once stdout and stderr together pass [maxOutputBytes] the
+     * command is stopped and the result is [ExecResult.truncated]. Cancelling stops it too.
+     */
+    suspend fun execLimited(command: String, maxOutputBytes: Int): ExecResult {
+        val result = exec(command)
+        val total = result.stdout.size + result.stderr.size
+        if (total <= maxOutputBytes) return result
+        val out = result.stdout.copyOf(minOf(result.stdout.size, maxOutputBytes))
+        return ExecResult(null, out, result.stderr.copyOf(minOf(result.stderr.size, maxOutputBytes - out.size)), truncated = true)
+    }
+
+    /**
      * Listens on this device at [bindAddress], on [bindPort] or a free port when 0, and carries each
      * connection to [host]:[port] as the server sees it, so `localhost` there is the server itself.
      */
@@ -67,4 +80,6 @@ data class ExecResult(
     val exitCode: Int?,
     val stdout: ByteArray,
     val stderr: ByteArray,
+    /** The output passed the limit of [SshConnection.execLimited] and the command was stopped. */
+    val truncated: Boolean = false,
 )

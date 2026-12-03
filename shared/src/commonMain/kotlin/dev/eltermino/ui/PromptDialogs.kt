@@ -4,6 +4,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -28,15 +30,18 @@ import dev.eltermino.ui.theme.Carta
 
 /** Shows whatever the connection flow is currently asking. */
 @Composable
-internal fun PromptDialogs(prompter: Prompter) {
+internal fun PromptDialogs(prompter: Prompter, requestedBy: String? = null) {
     val prompt by prompter.prompt.collectAsState()
-    when (val p = prompt) {
-        null -> Unit
-        // key() gives every prompt fresh field state.
-        is PendingPrompt.HostKey -> key(p) { HostKeyDialog(p) }
-        is PendingPrompt.Secret -> key(p) { SecretDialog(p) }
-        is PendingPrompt.Text -> key(p) { TextDialog(p) }
-        is PendingPrompt.Interactive -> key(p) { InteractiveDialog(p) }
+    // Said in every login dialog the AI caused: the answer goes to the app, never to the AI.
+    CompositionLocalProvider(LocalRequestedBy provides requestedBy) {
+        when (val p = prompt) {
+            null -> Unit
+            // key() gives every prompt fresh field state.
+            is PendingPrompt.HostKey -> key(p) { HostKeyDialog(p) }
+            is PendingPrompt.Secret -> key(p) { SecretDialog(p) }
+            is PendingPrompt.Text -> key(p) { TextDialog(p) }
+            is PendingPrompt.Interactive -> key(p) { InteractiveDialog(p) }
+        }
     }
 }
 
@@ -57,6 +62,7 @@ private fun HostKeyDialog(prompt: PendingPrompt.HostKey) {
             )
         },
     ) {
+        RequestedByNote()
         if (changed) {
             Text(
                 "${prompt.host}:${prompt.port} presenta una chiave diversa da quella salvata. " +
@@ -91,6 +97,7 @@ private fun SecretDialog(prompt: PendingPrompt.Secret) {
             Button("Connetti", onClick = submit)
         },
     ) {
+        RequestedByNote()
         Field(prompt.label, value, { value = it }, secret = true, fieldModifier = Modifier.onEnter(submit))
         if (prompt.allowSave) Checkbox(save, { save = it }, "Salva nel vault")
     }
@@ -108,6 +115,7 @@ private fun TextDialog(prompt: PendingPrompt.Text) {
             Button("Continua", onClick = submit, enabled = value.isNotBlank())
         },
     ) {
+        RequestedByNote()
         Field(prompt.label, value, { value = it }, fieldModifier = Modifier.onEnter(submit))
     }
 }
@@ -124,6 +132,7 @@ private fun InteractiveDialog(prompt: PendingPrompt.Interactive) {
             Button("Invia", onClick = submit)
         },
     ) {
+        RequestedByNote()
         if (prompt.instruction.isNotBlank()) Text(prompt.instruction, modifier = Modifier.padding(bottom = 8.dp))
         prompt.prompts.forEachIndexed { index, question ->
             Field(
@@ -134,5 +143,17 @@ private fun InteractiveDialog(prompt: PendingPrompt.Interactive) {
                 fieldModifier = if (index == prompt.prompts.lastIndex) Modifier.onEnter(submit) else Modifier,
             )
         }
+    }
+}
+
+/** Who caused a login the user didn't start, when it was an AI. */
+private val LocalRequestedBy = staticCompositionLocalOf<String?> { null }
+
+@Composable
+private fun RequestedByNote() {
+    val note = LocalRequestedBy.current ?: return
+    androidx.compose.foundation.layout.Row(Modifier.padding(bottom = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        AgentMark(size = 14, description = null)
+        Text("$note La risposta resta in El Termino: l'IA non la vede.", style = Carta.type.small, color = Carta.colors.accent, modifier = Modifier.padding(start = 6.dp))
     }
 }

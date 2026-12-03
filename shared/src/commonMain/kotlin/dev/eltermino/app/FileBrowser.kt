@@ -209,6 +209,15 @@ class RemoteEditor internal constructor(
      */
     suspend fun save(text: String, force: Boolean = false): SaveResult = save(text.encodeToByteArray(), force)
 
+    /**
+     * Saves [bytes] only if the file is still as [seen] describes it, as an AI read it earlier;
+     * null [seen] for a file that didn't exist then.
+     */
+    internal suspend fun saveIfUnchanged(bytes: ByteArray, seen: RemoteFile?): SaveResult {
+        known = seen
+        return save(bytes, force = false)
+    }
+
     internal suspend fun save(bytes: ByteArray, force: Boolean = false): SaveResult {
         val current = fs.stat(path)
         val before = known

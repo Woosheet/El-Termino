@@ -129,6 +129,33 @@ internal class MinaSshConnection(
         }
     }
 
+    override suspend fun execLimited(command: String, maxOutputBytes: Int): ExecResult {
+        checkOpen()
+        val budget = OutputBudget(maxOutputBytes)
+        val stdout = budget.stream()
+        val stderr = budget.stream()
+        val channel = withContext(Dispatchers.IO) {
+            session.createExecChannel(command).apply {
+                out = stdout
+                err = stderr
+                // Read to the end at once: the command sees EOF instead of waiting for input.
+                `in` = java.io.ByteArrayInputStream(ByteArray(0))
+            }
+        }
+        budget.onExceeded = { channel.close(true) }
+        try {
+            val opened = channel.open().awaitDone(config.channelOpenTimeout)
+            if (!opened.isOpened) throw SshException.ChannelFailed("The server refused to run a command", opened.exception)
+            channel.awaitClosed()
+            val truncated = budget.exceeded
+            return ExecResult(if (truncated) null else channel.exitStatus, stdout.toByteArray(), stderr.toByteArray(), truncated)
+        } catch (e: TimeoutCancellationException) {
+            throw SshException.ChannelFailed("Running a command on ${target.host} timed out", e)
+        } finally {
+            channel.close(true)
+        }
+    }
+
     override suspend fun forwardLocal(host: String, port: Int, bindPort: Int, bindAddress: String): PortForward =
         forward("Couldn't open a tunnel to $host:$port on ${target.host}") {
             val bound = session.startLocalPortForwarding(SshdSocketAddress(bindAddress, bindPort), SshdSocketAddress(host, port))
@@ -167,6 +194,33 @@ internal class MinaSshConnection(
     override suspend fun close() {
         session.closeAndAwait()
         onClosed()
+    }
+}
+
+/** Bytes stdout and stderr may still keep together; past them the rest is dropped and [onExceeded] runs once. */
+private class OutputBudget(private var left: Int) {
+    @Volatile
+    var exceeded = false
+        private set
+
+    @Volatile
+    var onExceeded: () -> Unit = {}
+
+    fun stream() = object : ByteArrayOutputStream() {
+        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            val kept = synchronized(this@OutputBudget) {
+                val n = minOf(len, left)
+                left -= n
+                if (n < len && !exceeded) {
+                    exceeded = true
+                    onExceeded()
+                }
+                n
+            }
+            if (kept > 0) super.write(b, off, kept)
+        }
     }
 }
 

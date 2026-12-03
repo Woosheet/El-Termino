@@ -73,6 +73,7 @@ internal enum class Screen(val title: String) {
     Snippets("Snippet"),
     Recordings("Registrazioni"),
     Forwards("Forward attivi"),
+    Agent("Attività IA"),
     Import("Importa"),
     Settings("Impostazioni"),
 }
@@ -240,7 +241,11 @@ private fun AppContent(state: AppState) {
         }
         // A waiting prompt stays pending: it shows up once the app is unlocked.
         val locked by state.lock.locked.collectAsState()
-        if (!locked) PromptDialogs(state.sessions.prompter)
+        val loggingIn by state.agent.gateway.loggingIn.collectAsState()
+        if (!locked) {
+            PromptDialogs(state.sessions.prompter, requestedBy = loggingIn.entries.firstOrNull()?.let { (host, client) -> "Lo chiede $client per collegarsi a $host." })
+            AgentApprovalDialog(state)
+        }
     }
 }
 
@@ -262,6 +267,7 @@ private fun DesktopLayout(
     var sidebarWidth by remember { mutableStateOf(store.workspace.value.ui.sidebarWidthDp.dp) }
     val workspace by store.workspace.collectAsState()
     val sidebarOpen = workspace.ui.sidebarOpen
+    val agentOn = state.agent.settings.collectAsState().value.enabled
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.weight(1f).fillMaxWidth()) {
             if (sidebarOpen) Column(
@@ -296,6 +302,7 @@ private fun DesktopLayout(
                     ToolRow(CartaIcons.Snippet, "Snippet", screen == Screen.Snippets) { onScreen(Screen.Snippets) }
                     ToolRow(CartaIcons.Play, "Registrazioni", screen == Screen.Recordings) { onScreen(Screen.Recordings) }
                     ToolRow(CartaIcons.Layers, "Forward attivi", screen == Screen.Forwards) { onScreen(Screen.Forwards) }
+                    if (agentOn) ToolRow(CartaIcons.Spark, "Attività IA", screen == Screen.Agent) { onScreen(Screen.Agent) }
                     ToolRow(CartaIcons.Import, "Importa", screen == Screen.Import) { onScreen(Screen.Import) }
                     ToolRow(CartaIcons.Settings, "Impostazioni", screen == Screen.Settings) { onScreen(Screen.Settings) }
                 }
@@ -331,7 +338,7 @@ private fun DesktopLayout(
             }
         }
         Divider()
-        StatusBar(state)
+        StatusBar(state, onScreen)
     }
 }
 
@@ -395,6 +402,7 @@ private fun ScreenBody(state: AppState, screen: Screen, showExtraKeys: Boolean, 
         Screen.Snippets -> SnippetsScreen(state, modifier)
         Screen.Recordings -> RecordingsScreen(state, onPlay = { onScreen(Screen.Sessions) }, modifier)
         Screen.Forwards -> ActiveForwardsScreen(state, modifier)
+        Screen.Agent -> AgentActivityScreen(state, modifier)
         Screen.Settings -> SettingsScreen(state, modifier) {
             SettingsSection("Tutorial", "La guida del primo avvio a schede, file, trasferimenti, snippet e spazi di lavoro.") {
                 Button("Rivedi il tutorial", onClick = onTour, kind = ButtonKind.Secondary)
@@ -456,7 +464,7 @@ internal fun ProductMark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StatusBar(state: AppState) {
+private fun StatusBar(state: AppState, onScreen: (Screen) -> Unit) {
     val connected by state.sessions.connectedHostIds.collectAsState()
     val tabs by state.sessions.tabs.collectAsState()
     val broadcast by state.sessions.broadcast.collectAsState()
@@ -486,6 +494,7 @@ private fun StatusBar(state: AppState) {
                 Text("Broadcast su ${broadcast.size} sessioni", style = Carta.type.label, color = Carta.colors.accent, modifier = Modifier.padding(start = 4.dp))
             }
         }
+        AgentStatus(state, onActivity = { onScreen(Screen.Agent) }, onSettings = { onScreen(Screen.Settings) })
         Box(Modifier.weight(1f))
         UpdateBadge(state)
         Text("Segreti nel vault cifrato", style = Carta.type.label, color = Carta.colors.textDim)

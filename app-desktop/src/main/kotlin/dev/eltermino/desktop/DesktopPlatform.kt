@@ -90,6 +90,15 @@ class DesktopPlatform(private val window: () -> Frame?) : Platform {
     // jpackage's launcher sets the version; a run from Gradle has none and doesn't look for updates.
     override val appVersion: String? = System.getProperty("jpackage.app-version")
 
+    /** The installed app's own launcher with `--mcp`, plus the data folder when it isn't the usual one. */
+    override val agentCommand: List<String>?
+        get() {
+            if (appVersion == null) return null
+            val launcher = ProcessHandle.current().info().command().orElse(null) ?: return null
+            val custom = System.getProperty("eltermino.dataDir")?.let { listOf("--data-dir", it) }.orEmpty()
+            return listOf(launcher, "--mcp") + custom
+        }
+
     /** The .app this process runs from, if any: its runtime sits inside it. */
     private val bundle: File? = generateSequence(File(System.getProperty("java.home"))) { it.parentFile }
         .firstOrNull { it.name.endsWith(".app") }

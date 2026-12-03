@@ -197,17 +197,20 @@ class HttpRunner(private val services: AppServices, private val connections: Con
      * listening there, then on each one that answers HTTP a description at the usual places. Only
      * GET requests, a few per port; [progress] hears each step.
      */
-    suspend fun discoverApis(tab: RequestsTab, progress: (String) -> Unit = {}): ApiDiscovery {
-        val connection = connectionOf(tab.lease.filterNotNull().first())
+    suspend fun discoverApis(tab: RequestsTab, progress: (String) -> Unit = {}): ApiDiscovery =
+        discoverApis(tab.hostId, tab.label, connectionOf(tab.lease.filterNotNull().first()), progress)
+
+    /** Like the one for a tab, over [connection] to host [hostId]. */
+    suspend fun discoverApis(hostId: String, label: String, connection: SshConnection, progress: (String) -> Unit = {}): ApiDiscovery {
         progress("Leggo le porte in ascolto")
         val listing = connection.exec(LISTENING_PORTS_COMMAND).stdout.decodeToString()
-        val sshPort = services.workspace.workspace.value.host(tab.hostId)?.port
+        val sshPort = services.workspace.workspace.value.host(hostId)?.port
         val ports = parseListeningPorts(listing)
             .groupBy { it.port }
             .map { (_, bound) -> bound.firstOrNull { it.probeHost() == "127.0.0.1" } ?: bound.first() }
             .filter { it.port !in NOT_HTTP_PORTS && it.port != sshPort }
             .sortedBy { it.port }
-        if (listing.isBlank()) throw HttpRequestException("${tab.label} non dice quali porte ha in ascolto: né /proc/net/tcp né netstat")
+        if (listing.isBlank()) throw HttpRequestException("${label} non dice quali porte ha in ascolto: né /proc/net/tcp né netstat")
         progress("Cerco i programmi dietro le porte")
         val programs = try {
             parseListeningPrograms(connection.exec(PROCESSES_COMMAND).stdout.decodeToString())
@@ -218,10 +221,10 @@ class HttpRunner(private val services: AppServices, private val connections: Con
         }
         val gate = Semaphore(4)
         val apis = coroutineScope {
-            ports.map { port -> async { gate.withPermit { probe(connection, tab.hostId, port, programs[port.port], progress) } } }.awaitAll()
+            ports.map { port -> async { gate.withPermit { probe(connection, hostId, port, programs[port.port], progress) } } }.awaitAll()
         }.filterNotNull().sortedWith(compareBy({ it.descriptionUrl == null }, { it.port }))
         val discovery = ApiDiscovery(nowEpochSeconds(), apis)
-        services.workspace.update { it.copy(apiDiscoveries = it.apiDiscoveries + (tab.hostId to discovery)) }
+        services.workspace.update { it.copy(apiDiscoveries = it.apiDiscoveries + (hostId to discovery)) }
         return discovery
     }
 

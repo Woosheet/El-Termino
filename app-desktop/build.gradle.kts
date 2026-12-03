@@ -89,3 +89,23 @@ tasks.register<Exec>("packageShareableDmg") {
     outputs.file(dmg)
     commandLine("sh", script.path, app.get().asFile.path, icon.path, dmg.get().asFile.path)
 }
+
+// For trying the AI access from a build started with Gradle: the MCP bridge of this build as a
+// script, to give Claude Code instead of the installed app's launcher (see README).
+tasks.register("mcpBridgeScript") {
+    group = "application"
+    description = "Writes build/mcp/eltermino-mcp, which runs this build's MCP bridge."
+    val classpath = sourceSets.main.get().runtimeClasspath
+    val launcher = javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(libs.versions.jvm.target.get().toInt())) }
+    val script = layout.buildDirectory.file("mcp/eltermino-mcp")
+    dependsOn(classpath)
+    inputs.files(classpath)
+    outputs.file(script)
+    doLast {
+        val file = script.get().asFile
+        file.parentFile.mkdirs()
+        val java = launcher.get().executablePath.asFile.absolutePath
+        file.writeText("#!/bin/sh\nexec \"$java\" -cp \"${classpath.asPath}\" dev.eltermino.desktop.MainKt --mcp \"\$@\"\n")
+        file.setExecutable(true)
+    }
+}

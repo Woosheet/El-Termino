@@ -40,6 +40,12 @@ data class TabBar(
         return insertAfter(after, listOf(frame)).copy(selected = frame.id).normalized()
     }
 
+    /** A tab of its own for [sessionId] at the end, leaving the selection where it is: an AI's tab mustn't take the keyboard. */
+    fun openBehind(sessionId: String, newFrameId: String): TabBar {
+        val frame = Frame(newFrameId, Panes(SplitLayout.Single, listOf(sessionId)))
+        return copy(frames = frames + frame, selected = selected ?: frame.id).normalized()
+    }
+
     fun select(frameId: String): TabBar = if (frame(frameId) == null) this else copy(selected = frameId).normalized()
 
     /** Selects the tab showing [sessionId] and gives its pane the keyboard. */

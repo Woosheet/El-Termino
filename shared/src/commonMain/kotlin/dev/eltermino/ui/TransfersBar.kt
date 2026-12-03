@@ -121,6 +121,7 @@ private fun TransferRow(state: AppState, transfer: Transfer) {
         Icon(if (transfer.isDirectory) CartaIcons.Folder else CartaIcons.Document, contentDescription = null, tint = colors.textDim, size = 16.dp)
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (transfer.byAgent) AgentMark(Modifier.padding(end = 4.dp), description = "Messo in coda dall'IA")
                 Text(transfer.name, style = Carta.type.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Text(
                     "  ${where(transfer.source.endpoint)} → ${where(transfer.targetDir.endpoint)}:${transfer.targetDir.path}",

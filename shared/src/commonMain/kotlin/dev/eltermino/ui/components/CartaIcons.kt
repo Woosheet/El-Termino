@@ -50,6 +50,16 @@ object CartaIcons {
         }
     }
 
+    /** A four-pointed spark with a small one beside it: an AI at work. */
+    val Spark: ImageVector by lazy {
+        lineIcon("Spark") {
+            moveTo(10f, 4f); quadTo(10.8f, 9.2f, 16f, 10f); quadTo(10.8f, 10.8f, 10f, 16f)
+            quadTo(9.2f, 10.8f, 4f, 10f); quadTo(9.2f, 9.2f, 10f, 4f); close()
+            moveTo(17.5f, 14.5f); quadTo(17.9f, 16.6f, 20f, 17f); quadTo(17.9f, 17.4f, 17.5f, 19.5f)
+            quadTo(17.1f, 17.4f, 15f, 17f); quadTo(17.1f, 16.6f, 17.5f, 14.5f); close()
+        }
+    }
+
     /** A shell prompt, for saved commands. */
     val Snippet: ImageVector by lazy {
         lineIcon("Snippet") {

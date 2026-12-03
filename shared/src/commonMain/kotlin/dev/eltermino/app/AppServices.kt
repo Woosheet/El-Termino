@@ -19,6 +19,8 @@ class AppServices(
     val localFiles: FileSystem? = null,
     /** Where terminal recordings go; null where they can't be kept. */
     val recordings: RecordingStore? = null,
+    /** What AIs did through MCP; null keeps it in memory only. */
+    val agentLog: dev.eltermino.app.agent.AgentLog? = null,
     /** Keeps the encrypted copy of what a restore is about to change. */
     saveSafetyCopy: suspend (ByteArray) -> Unit = {},
     /** The newest of those copies. */
@@ -122,6 +124,12 @@ interface Platform {
 
     /** Asks the system who's there; true when it's the owner. */
     suspend fun authenticate(reason: String): Boolean = false
+
+    /**
+     * The command an MCP client runs to reach this app, `--mcp` included; null where there's none,
+     * as in a build started from Gradle.
+     */
+    val agentCommand: List<String>? get() = null
 
     /** Lets the user save [bytes] under a name of their choice; false when cancelled or unsupported. */
     suspend fun saveFile(suggestedName: String, bytes: ByteArray): Boolean = false

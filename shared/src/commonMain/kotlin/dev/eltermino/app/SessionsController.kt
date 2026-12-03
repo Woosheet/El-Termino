@@ -292,6 +292,13 @@ class SessionsController(
     /** Opens a new tab on [host], in an empty pane of the selected tab if it has one. */
     fun connect(host: Host): SessionTab = add(createTerminal(host))
 
+    /** A new terminal on [host] in a tab of its own at the end, without taking the keyboard from the tab in use. */
+    fun connectBehind(host: Host): SessionTab {
+        val tab = createTerminal(host)
+        updateBar { it.openBehind(tab.id, newId()) }
+        return tab
+    }
+
     /** A file panel on [host], or on this device when null. */
     fun openFiles(host: Host?, path: String? = null): FilesTab = add(createFiles(host, path))
 

@@ -121,6 +121,7 @@ internal fun SettingsScreen(state: AppState, modifier: Modifier = Modifier, extr
                 }
             }
         }
+        if (state.services.platform.isDesktop) AgentSettingsSection(state)
         TrustedCasSection(state)
         BackupSection(state)
         UpdatesSection(state, workspace.ui.checkUpdates) { on -> update { it.copy(checkUpdates = on) } }

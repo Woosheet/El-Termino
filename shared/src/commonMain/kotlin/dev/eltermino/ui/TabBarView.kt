@@ -220,6 +220,11 @@ private fun FrameChip(
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val shape = RoundedCornerShape(6.dp)
     val dragging = drag?.frameId == frame.id
+    val agentTabs by state.agent.activity.agentTabs.collectAsState()
+    val agentTyping by state.agent.activity.typing.collectAsState()
+    val byAgent = sessions.any { it.id in agentTabs }
+    // While the AI types into a terminal of this tab, its own or the user's, the tab says so in the AI's colour.
+    val typing = sessions.any { it.id in agentTyping }
     Box(Modifier.padding(end = 4.dp)) {
         Row(
             Modifier
@@ -236,7 +241,13 @@ private fun FrameChip(
                         else -> colors.chrome
                     },
                 )
-                .then(if (group != null) Modifier.border(1.dp, groupStrong(group.color).copy(alpha = if (selected) 0.9f else 0.35f), shape) else Modifier)
+                .then(
+                    when {
+                        typing -> Modifier.border(2.dp, colors.accent, shape)
+                        group != null -> Modifier.border(1.dp, groupStrong(group.color).copy(alpha = if (selected) 0.9f else 0.35f), shape)
+                        else -> Modifier
+                    },
+                )
                 .hoverable(interaction)
                 .onSecondaryClick { menu = true }
                 .then(
@@ -277,6 +288,7 @@ private fun FrameChip(
                 overflow = TextOverflow.Ellipsis,
             )
             if (broadcasting) Icon(CartaIcons.Broadcast, "Broadcast", tint = colors.accent, size = 14.dp, modifier = Modifier.padding(start = 6.dp))
+            if (byAgent || typing) AgentMark(Modifier.padding(start = 6.dp), size = 14, description = if (typing) "L'IA sta scrivendo" else "Aperta dall'IA")
             IconButton(Icons.Default.Close, "Chiudi $title", onClick = { state.sessions.closeFrame(frame.id) }, size = 28.dp, iconSize = 14.dp)
         }
         Menu(expanded = menu, onDismiss = { menu = false }) {
